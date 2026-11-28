@@ -18,4 +18,4 @@ public:
     const string &GetPath() const;
 };
 
-#endif // CW_PARALLEL_COMPUTING_DOCUMENT_H
+#endif

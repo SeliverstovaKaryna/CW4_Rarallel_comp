@@ -1,0 +1,180 @@
+{
+  "indexing": [
+    {
+      "threads": 1,
+      "documents_indexed": 11000,
+      "time_ms": 232306,
+      "time_sec": 232.306,
+      "speedup": 1.0,
+      "efficiency": 100.0
+    },
+    {
+      "threads": 2,
+      "documents_indexed": 11000,
+      "time_ms": 137599,
+      "time_sec": 137.599,
+      "speedup": 1.69,
+      "efficiency": 84.4
+    },
+    {
+      "threads": 4,
+      "documents_indexed": 11000,
+      "time_ms": 86679,
+      "time_sec": 86.679,
+      "speedup": 2.68,
+      "efficiency": 67.0
+    },
+    {
+      "threads": 8,
+      "documents_indexed": 11000,
+      "time_ms": 64841,
+      "time_sec": 64.841,
+      "speedup": 3.58,
+      "efficiency": 44.8
+    }
+  ],
+  "throughput": [
+    {
+      "clients": 1,
+      "requests": 345,
+      "failures": 0,
+      "throughput_rps": 24.68,
+      "avg_latency_ms": 9.18,
+      "p95_latency_ms": 43.0
+    },
+    {
+      "clients": 2,
+      "requests": 700,
+      "failures": 0,
+      "throughput_rps": 49.95,
+      "avg_latency_ms": 9.14,
+      "p95_latency_ms": 43.0
+    },
+    {
+      "clients": 4,
+      "requests": 1418,
+      "failures": 0,
+      "throughput_rps": 101.22,
+      "avg_latency_ms": 8.82,
+      "p95_latency_ms": 43.0
+    },
+    {
+      "clients": 8,
+      "requests": 2887,
+      "failures": 0,
+      "throughput_rps": 206.13,
+      "avg_latency_ms": 8.23,
+      "p95_latency_ms": 42.0
+    },
+    {
+      "clients": 16,
+      "requests": 5719,
+      "failures": 0,
+      "throughput_rps": 408.33,
+      "avg_latency_ms": 7.8,
+      "p95_latency_ms": 42.0
+    },
+    {
+      "clients": 32,
+      "requests": 10602,
+      "failures": 0,
+      "throughput_rps": 756.91,
+      "avg_latency_ms": 8.32,
+      "p95_latency_ms": 42.0
+    }
+  ],
+  "queries": [
+    {
+      "query": "space movie",
+      "expected": "Документи про космос, фантастику та фільми",
+      "expanded_terms": [
+        "movie",
+        "film",
+        "cinema",
+        "blockbuster",
+        "sci-fi",
+        "space",
+        "galaxy",
+        "universe",
+        "cosmos",
+        "stars",
+        "planets",
+        "aliens"
+      ],
+      "top_docs": "8620.txt (score=49), 227.txt (score=49), 1376.txt (score=43)",
+      "search_time_ms": 4,
+      "ws_total_ms": 4490.3
+    },
+    {
+      "query": "good comedy film",
+      "expected": "Рецензії та згадки комедійних фільмів",
+      "expanded_terms": [
+        "comedy",
+        "laugh",
+        "humor",
+        "funny",
+        "satire",
+        "parody",
+        "joke",
+        "sitcom",
+        "slapstick",
+        "farce",
+        "parody"
+      ],
+      "top_docs": "4170.txt (score=273), 4127.txt (score=268), 1729.txt (score=268)",
+      "search_time_ms": 4,
+      "ws_total_ms": 1197.5
+    },
+    {
+      "query": "horror thriller",
+      "expected": "Документи про фільми жахів та трилери",
+      "expanded_terms": [
+        "thriller",
+        "suspense",
+        "chiller",
+        "fright",
+        "scare",
+        "terror",
+        "frightful",
+        "eerie",
+        "dark",
+        "macabre"
+      ],
+      "top_docs": "Не знайдено",
+      "search_time_ms": 0,
+      "ws_total_ms": 1170.3
+    },
+    {
+      "query": "action adventure",
+      "expected": "Документи про пригодницьке кіно та бойовики",
+      "expanded_terms": [
+        "thrill",
+        "quest",
+        "journey",
+        "expedition",
+        "escapade"
+      ],
+      "top_docs": "8060.txt (score=151), 3264.txt (score=151), 4484.txt (score=96)",
+      "search_time_ms": 3,
+      "ws_total_ms": 571.7
+    },
+    {
+      "query": "drama oscar actor",
+      "expected": "Документи про драматичні фільми та акторську гру",
+      "expanded_terms": [
+        "drama",
+        "actor",
+        "oscar",
+        "performance",
+        "role",
+        "screen",
+        "film",
+        "talent",
+        "industry"
+      ],
+      "top_docs": "7862.txt (score=66), 4062.txt (score=66), 5381.txt (score=62)",
+      "search_time_ms": 4,
+      "ws_total_ms": 906.6
+    }
+  ]
+}

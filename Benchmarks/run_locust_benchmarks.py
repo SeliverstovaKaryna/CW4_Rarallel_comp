@@ -67,7 +67,7 @@ def run_locust_throughput():
         spawn_rate = min(users, 10)
         cmd = [
             "locust",
-            "-f", "locustfile.py",
+            "-f", "Benchmarks/locustfile.py",
             "KeywordSearchUser",
             "--headless",
             "--host", BASE_URL,

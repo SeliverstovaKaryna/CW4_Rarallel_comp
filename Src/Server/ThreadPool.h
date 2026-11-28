@@ -36,9 +36,10 @@ private:
     void WorkerLoop();
     void ClientLoop();
     void ClientNotifier();
+
 public:
-    ThreadPool(const function<void(int)>& func, const function<bool(int, int)>& notifyFunc,
-        int workersThreadCount, int clientsThreadCount, int notifyIntervalSeconds);
+    ThreadPool(const function<void(int)> &func, const function<bool(int, int)> &notifyFunc,
+               int workersThreadCount, int clientsThreadCount, int notifyIntervalSeconds);
     ~ThreadPool();
 
     void Start(int workersCount, int clientsCount);
@@ -47,14 +48,13 @@ public:
     void AddNewClient(int clientSocket);
 
     template <class F, class... Args>
-    auto Submit(F&& f, Args&&... args)
+    auto Submit(F &&f, Args &&...args)
         -> future<invoke_result_t<F, Args...>>
     {
         using R = invoke_result_t<F, Args...>;
 
         shared_ptr taskPtr = make_shared<packaged_task<R()>>(
-            bind(forward<F>(f), forward<Args>(args)...)
-        );
+            bind(forward<F>(f), forward<Args>(args)...));
 
         future<R> result = taskPtr->get_future();
 
@@ -62,7 +62,8 @@ public:
             throw runtime_error("ThreadPool has been stopped");
 
         unique_lock lock(_mtxWorkers);
-        _tasksWorkers.emplace([taskPtr]() { (*taskPtr)(); });
+        _tasksWorkers.emplace([taskPtr]()
+                              { (*taskPtr)(); });
         lock.unlock();
         _conVarWorkers.notify_one();
 
