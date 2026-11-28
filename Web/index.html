@@ -1,0 +1,275 @@
+    <!DOCTYPE html>
+    <html lang="uk">
+
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Parallel Search Engine + LLM</title>
+        <style>
+            :root {
+                --bg: #0f172a;
+                --card: #1e293b;
+                --border: #334155;
+                --text: #f1f5f9;
+                --muted: #94a3b8;
+                --accent: #38bdf8;
+                --ok: #22c55e;
+                --active: #f59e0b;
+            }
+
+            body {
+                font-family: system-ui, -apple-system, sans-serif;
+                background: var(--bg);
+                color: var(--text);
+                margin: 0;
+                padding: 2rem;
+                line-height: 1.5;
+            }
+
+            .container {
+                max-width: 900px;
+                margin: 0 auto;
+            }
+
+            h1 {
+                margin-top: 0;
+                font-size: 1.6rem;
+            }
+
+            .bar {
+                display: flex;
+                gap: 0.75rem;
+                margin-bottom: 1.5rem;
+                background: var(--card);
+                padding: 1rem;
+                border-radius: 10px;
+                border: 1px solid var(--border);
+            }
+
+            input[type="text"],
+            input[type="number"] {
+                background: var(--bg);
+                color: var(--text);
+                border: 1px solid var(--border);
+                border-radius: 6px;
+                padding: 0.65rem 0.9rem;
+                font-size: 1rem;
+            }
+
+            input[type="text"] {
+                flex: 1;
+            }
+
+            input[type="number"] {
+                width: 70px;
+            }
+
+            button {
+                background: var(--accent);
+                color: #0f172a;
+                font-weight: 600;
+                border: none;
+                border-radius: 6px;
+                padding: 0.65rem 1.2rem;
+                cursor: pointer;
+                font-size: 0.95rem;
+            }
+
+            button.secondary {
+                background: #475569;
+                color: var(--text);
+            }
+
+            button:disabled {
+                opacity: 0.5;
+                cursor: not-allowed;
+            }
+
+            .pipeline {
+                display: grid;
+                grid-template-columns: repeat(3, 1fr);
+                gap: 0.75rem;
+                margin-bottom: 1.5rem;
+            }
+
+            .step {
+                background: var(--card);
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                padding: 0.85rem;
+                text-align: center;
+                transition: 0.2s;
+            }
+
+            .step.running {
+                border-color: var(--active);
+                box-shadow: 0 0 0 1px var(--active);
+            }
+
+            .step.done {
+                border-color: var(--ok);
+            }
+
+            .step-title {
+                font-weight: 600;
+                font-size: 0.95rem;
+            }
+
+            .step-status {
+                font-size: 0.8rem;
+                color: var(--muted);
+                margin-top: 0.25rem;
+            }
+
+            .box,
+            .hit {
+                background: var(--card);
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                padding: 1rem;
+                margin-bottom: 0.85rem;
+            }
+
+            .tag {
+                display: inline-block;
+                background: #0284c7;
+                color: white;
+                padding: 0.15rem 0.55rem;
+                border-radius: 999px;
+                font-size: 0.85rem;
+                margin: 0.2rem;
+            }
+
+            .hit-header {
+                display: flex;
+                justify-content: space-between;
+                font-weight: 600;
+                color: var(--accent);
+                margin-bottom: 0.4rem;
+            }
+
+            .snippet {
+                color: #cbd5e1;
+                font-size: 0.92rem;
+            }
+
+            .meta {
+                color: var(--muted);
+                font-size: 0.85rem;
+                margin-bottom: 1rem;
+            }
+        </style>
+    </head>
+
+    <body>
+        <div class="container">
+            <h1>Пошукова система з паралельною індексацією та LLM</h1>
+            <div class="bar">
+                <label style="display:flex;align-items:center;gap:0.5rem;">Потоки:
+                    <input type="number" id="threadsInput" value="4" min="1" max="16">
+                </label>
+                <button class="secondary" id="indexBtn" onclick="buildIndex()">Перебудувати індекс</button>
+                <button class="secondary" onclick="loadStats()">Статистика</button>
+                <span id="statusText"
+                    style="margin-left:auto;align-self:center;color:var(--muted);font-size:0.9rem;"></span>
+            </div>
+            <div class="bar">
+                <input type="text" id="queryInput"
+                    placeholder="Введіть пошуковий запит (напр. good movies about space)..."
+                    onkeydown="if(event.key==='Enter') runSearch()">
+                <button id="searchBtn" onclick="runSearch()">Пошук (WebSocket)</button>
+            </div>
+            <div class="pipeline">
+                <div class="step" id="step-query_expansion">
+                    <div class="step-title">1. Query Expansion (Ollama)</div>
+                    <div class="step-status" id="st-query_expansion">Очікування</div>
+                </div>
+                <div class="step" id="step-keyword_search">
+                    <div class="step-title">2. Keyword Search (Index)</div>
+                    <div class="step-status" id="st-keyword_search">Очікування</div>
+                </div>
+                <div class="step" id="step-done">
+                    <div class="step-title">3. Done</div>
+                    <div class="step-status" id="st-done">Очікування</div>
+                </div>
+            </div>
+            <div class="box" id="expansionBox" style="display:none;"><strong>Розширені терміни (LLM):</strong>
+                <div id="termsList" style="margin-top:0.4rem;"></div>
+            </div>
+            <div class="meta" id="resultsMeta"></div>
+            <div id="resultsList"></div>
+        </div>
+        <script>
+            function resetPipeline() {
+                ['query_expansion', 'keyword_search', 'done'].forEach(s => {
+                    document.getElementById('step-' + s).className = 'step';
+                    document.getElementById('st-' + s).textContent = 'Очікування';
+                });
+                document.getElementById('expansionBox').style.display = 'none';
+                document.getElementById('resultsList').innerHTML = '';
+                document.getElementById('resultsMeta').textContent = '';
+            }
+            function setStepState(stage, state, text) {
+                document.getElementById('step-' + stage).className = 'step ' + state;
+                document.getElementById('st-' + stage).textContent = text;
+            }
+            function runSearch() {
+                const query = document.getElementById('queryInput').value.trim();
+                if (!query) return;
+                resetPipeline();
+                const btn = document.getElementById('searchBtn');
+                btn.disabled = true;
+                setStepState('query_expansion', 'running', 'Запит до Ollama...');
+                const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const ws = new WebSocket(`${proto}//${location.host}/ws/search`);
+                ws.onopen = () => ws.send(JSON.stringify({query}));
+                ws.onmessage = (e) => {
+                    const msg = JSON.parse(e.data);
+                    if (msg.stage === 'query_expansion') {
+                        const terms = msg.data.expanded_terms || [];
+                        setStepState('query_expansion', 'done', `Додано ${terms.length} термінів`);
+                        setStepState('keyword_search', 'running', 'Пошук в індексі...');
+                        document.getElementById('expansionBox').style.display = 'block';
+                        document.getElementById('termsList').innerHTML = terms.length
+                            ? terms.map(t => `<span class="tag">${t}</span>`).join('')
+                            : '<span style="color:var(--muted)">Немає додаткових термінів</span>';
+                    } else if (msg.stage === 'keyword_search') {
+                        const hits = msg.data.results || [];
+                        const timeMs = msg.data.time_ms ?? 0;
+                        setStepState('keyword_search', 'done', `Знайдено ${hits.length} (${timeMs} мс)`);
+                        document.getElementById('resultsMeta').textContent = `Знайдено документів: ${hits.length} | Час пошуку: ${timeMs} мс`;
+                        document.getElementById('resultsList').innerHTML = hits.map(h => `
+                    <div class="hit"><div class="hit-header"><span>${h.doc_id}</span><span>Score: ${Number(h.score).toFixed(2)}</span></div>
+                    <div class="snippet">...${h.snippet.replace(/[&<>"']/g, m => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[m]))}...</div></div>`).join('');
+                    } else if (msg.stage === 'done') {
+                        setStepState('done', 'done', 'Завершено');
+                        btn.disabled = false;
+                        ws.close();
+                    }
+                };
+                ws.onerror = () => {document.getElementById('statusText').textContent = 'Помилка WebSocket'; btn.disabled = false;};
+            }
+            async function buildIndex() {
+                const threads = parseInt(document.getElementById('threadsInput').value, 10) || 4;
+                const btn = document.getElementById('indexBtn');
+                const status = document.getElementById('statusText');
+                btn.disabled = true; status.textContent = `Індексація (${threads} потоків)...`;
+                try {
+                    const res = await fetch('/api/index', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({threads})});
+                    const data = await res.json();
+                    status.textContent = `Проіндексовано: ${data.documents_indexed} док. за ${data.time_ms} мс`;
+                } catch {status.textContent = 'Помилка індексації';} finally {btn.disabled = false;}
+            }
+            async function loadStats() {
+                const status = document.getElementById('statusText');
+                try {
+                    const res = await fetch('/api/stats');
+                    const data = await res.json();
+                    status.textContent = `Документів: ${data.documents} | Час: ${data.index_build_time_ms} мс | Потоків: ${data.threads_used}`;
+                } catch {status.textContent = 'Сервер недоступний';}
+            }
+        </script>
+    </body>
+
+    </html>
+    EOF
