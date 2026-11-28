@@ -1,0 +1,8 @@
+#для тестування рекомендую також створити .venv
+#якщо лінукс:
+# python3 -m venv venv
+# source venv/bin/activate
+requests>=2.31.0
+matplotlib>=3.8.0
+websocket-client>=1.7.0
+locust>=2.24.0
