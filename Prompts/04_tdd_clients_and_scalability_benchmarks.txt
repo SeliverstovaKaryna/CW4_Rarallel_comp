@@ -1,0 +1,63 @@
+================================================================================
+TDD ITERATION 4: CLI CLIENT, WEB UI & LOCUST SCALABILITY BENCHMARKS
+================================================================================
+
+[ROLE & ENGINEERING PRINCIPLES]
+Act as a Full-Stack & Performance Engineer. Follow TDD (Red -> Green -> Refactor)
+to deliver both user interfaces (CLI + Web UI), dataset preparation scripts,
+and automated scalability benchmarking with Locust and Matplotlib.
+
+[CONTEXT]
+The system requires two distinct clients (a C++ CLI tool `./search` and a
+Web UI visualizing WebSocket stages), a dataset preparation script generating
+>= 1 GB (>= 10,000 English text files), and empirical scalability plots:
+1) Index build time & speedup vs thread count (1, 2, 4, 8)
+2) Search throughput (req/s) vs concurrent clients (1, 2, 4, 8, 16, 32)
+
+[STEP 1 — RED PHASE: WRITE FAILING TESTS FIRST]
+1. Create `Tests/integration/test_cli_client.py` (pytest subprocess tests):
+   - `test_cli_health_flag`: `./build/Bin/search --health` exits with code 0.
+   - `test_cli_index_flag`: `./build/Bin/search --index 4` triggers indexing
+     and exits with code 0.
+   - `test_cli_search_query`: `./build/Bin/search "space movie"` prints top
+     matching document IDs, scores, and snippets to stdout and exits 0.
+2. Create `Tests/integration/test_web_ui.py`:
+   - `GET http://localhost:8080/` returns HTTP 200 HTML containing WebSocket
+     client logic (`/ws/search`) and stage indicators (`query_expansion`,
+     `keyword_search`, `done`).
+3. Create `Tests/test_dataset_script.py`:
+   - Verify `Scripts/prepare_dataset.py` produces sequentially numbered `.txt`
+     files (`1.txt` .. `N.txt`) with non-empty English text.
+
+Run `pytest` and confirm all tests FAIL (Red).
+
+[STEP 2 — GREEN PHASE: MINIMAL IMPLEMENTATION]
+1. Implement `Src/Cli/main.cpp` (`./search`):
+   - Support CLI arguments: `--health`, `--index <threads>`, `--stats`,
+     `"<query>"`, and interactive REPL mode using `cpp-httplib`.
+2. Implement `Web/index.html` and serve it on `GET /` in `SearchServer`:
+   - Thread count selector + "Rebuild Index" button (`POST /api/index`).
+   - Stats button (`GET /api/stats`).
+   - Search input + WebSocket client connecting to `/ws/search`, updating 3
+     visual pipeline stage cards in real time and rendering expanded terms and
+     ranked document snippets.
+3. Implement `Scripts/prepare_dataset.py` (downloading IMDB Large Movie Review
+   Dataset and writing 11,000 files totaling ~1.15 GB into `Data/medium_1gb`).
+4. Implement `Benchmarks/locustfile.py` (`KeywordSearchUser` and
+   `WebSocketOllamaUser`) and `Benchmarks/run_locust_benchmarks.py` to:
+   - Measure `POST /api/index` across `threads = [1, 2, 4, 8]`.
+   - Run headless Locust across `clients = [1, 2, 4, 8, 16, 32]`.
+   - Export `chart1_index_time_vs_threads.png`, `chart2_speedup_vs_threads.png`,
+     `chart3_throughput_vs_clients.png`, and `locust_benchmark_summary.json`.
+
+Run full `ctest` + `pytest` suite and confirm 100% GREEN.
+
+[STEP 3 — REFACTOR & DOCUMENTATION PHASE]
+- Clean up temporary test artifacts, verify `.gitignore` excludes `build/`,
+  `Data/`, and `locust_reports/`.
+- Write comprehensive `README.md` with Docker Compose, local CMake build, API
+  specification, and benchmark instructions.
+- Commit atomically:
+  `feat(clients): add cli utility, websocket web ui, and locust benchmarks`
+  `docs(readme): add architecture overview, api contract, and run guide`
+================================================================================

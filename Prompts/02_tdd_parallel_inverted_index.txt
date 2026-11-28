@@ -1,0 +1,58 @@
+================================================================================
+TDD ITERATION 2: DOCUMENT READER & THREAD-SAFE INVERTED INDEX
+================================================================================
+
+[ROLE & ENGINEERING PRINCIPLES]
+Act as a Senior C++20 Systems Engineer. Strictly follow TDD (Red -> Green ->
+Refactor). Every concurrency guarantee must be proven by multi-threaded unit
+tests running under ThreadSanitizer (`-fsanitize=thread`).
+
+[CONTEXT]
+The search engine must index a corpus of >= 10,000 English text files (>= 1 GB)
+in parallel using our `ThreadPool`. Each posting in the inverted index must
+store both `wordOffset` and `charOffset` to allow O(1) snippet extraction from
+disk without re-scanning entire files.
+
+[STEP 1 — RED PHASE: WRITE FAILING TESTS FIRST]
+1. Create `Tests/test_inverted_index.cpp` with failing unit tests:
+   - `TokenizesLatinTextAndTracksExactOffsets`: verify lowercase normalization,
+     punctuation stripping, and exact `wordOffset` / `charOffset` positions.
+   - `IndexesSingleDocumentAndFindsKeyword`: index a temp file containing
+     "Space movie sci-fi adventure", query `SearchWord("space")`, assert match
+     count and byte offset accuracy.
+   - `HandlesConcurrentWritesFromThreadPoolWithoutDataRaces`: generate 500
+     synthetic documents on disk, index them concurrently using `ThreadPool`
+     with 8 threads (`GetNewFiles` + `WaitFinished`), and assert deterministic
+     total document and posting counts across repeated runs.
+   - `SupportsConcurrentReadsDuringAndAfterIndexing`: spawn reader threads
+     calling `SearchWord` while index is queried; verify zero crashes/races.
+   - `ClearResetsIndexStateCleanly`: call `Clear()` and verify subsequent
+     searches return empty maps.
+2. Create `Tests/test_document_reader.cpp` with failing tests:
+   - `LoadsDirectoryFilesInParallel`: verify `DocumentReader::LoadDocuments`
+     assigns unique sequential IDs and valid file paths across N threads.
+
+Run `ctest --output-on-failure` and confirm all new tests FAIL (Red).
+
+[STEP 2 — GREEN PHASE: MINIMAL IMPLEMENTATION]
+1. Implement `Document` and `DocumentReader` (`Src/Server/DocumentReader.*`):
+   - Parallel directory traversal and file metadata loading via `ThreadPool`.
+2. Implement `Posting` and `InvertedIndex` (`Src/Server/InvertedIndex.*`):
+   - Nested hash map:
+     `unordered_map<string, unordered_map<string, vector<Posting>>>`.
+   - Per-worker local tokenization (`TokenizeWithBothOffsets`) so CPU-heavy
+     parsing runs completely lock-free in parallel.
+   - Fine-grained mutex lock (`_indexMutex`) only when merging local file
+     postings into the global hash map.
+   - Thread-safe `SearchWord` and `SearchPhrase` methods.
+
+Run `ctest --output-on-failure` with TSan enabled and confirm GREEN.
+
+[STEP 3 — REFACTOR PHASE]
+- Add memory guardrails (max file size / max total postings check) to prevent
+  OOM on malformed huge files.
+- Optimize string allocations during tokenization (`std::string_view` where
+  applicable).
+- Commit atomically:
+  `feat(index): add parallel document reader and thread-safe inverted index`
+================================================================================

@@ -1,0 +1,64 @@
+================================================================================
+TDD ITERATION 3: OLLAMA QUERY EXPANSION, REST API & WEBSOCKET STREAMING
+================================================================================
+
+[ROLE & ENGINEERING PRINCIPLES]
+Act as a Senior C++20 Backend Engineer. Strictly follow TDD (Red -> Green ->
+Refactor). Isolate external LLM dependencies in unit tests using a lightweight
+local mock HTTP server (`httplib::Server`) before running live container tests.
+
+[CONTEXT]
+We need to expose the fixed REST API contract (`POST /api/index`,
+`POST /api/search`, `GET /api/stats`) and WebSocket endpoint (`/ws/search`)
+streaming pipeline stages (`query_expansion` -> `keyword_search` -> `done`).
+Ollama inference is resource-heavy, so concurrent client requests must be
+serialized through a mutex-protected queue in `OllamaClient`.
+
+[STEP 1 — RED PHASE: WRITE FAILING TESTS FIRST]
+1. Create `Tests/test_ollama_client.cpp` with failing unit tests using a local
+   mock `httplib::Server` on an ephemeral port:
+   - `ExpandsQueryIntoCleanLowercaseTerms`: mock `/api/generate` returning
+     `"Film, Cinema, Sci-Fi, Galaxy, Stars\n"`, assert `ExpandQuery("space movie")`
+     returns `{"film", "cinema", "sci-fi", "galaxy", "stars"}`.
+   - `SerializesConcurrentRequestsWithMutexQueue`: spawn 10 concurrent threads
+     calling `ExpandQuery`; verify inside the mock handler that active in-flight
+     requests never exceed 1 (strictly serialized access).
+   - `DegradesGracefullyWhenOllamaIsUnavailable`: point client to closed port,
+     assert `ExpandQuery` returns empty vector without throwing or hanging.
+2. Create `Tests/integration/test_api_contract.py` (pytest + `websocket-client`)
+   with failing end-to-end tests:
+   - `test_post_index_returns_metrics`: `POST /api/index {"threads": 4}` returns
+     `{"status": "ok", "documents_indexed": >0, "time_ms": >=0}`.
+   - `test_get_stats_matches_last_index`: `GET /api/stats` returns matching
+     `documents`, `index_build_time_ms`, and `threads_used`.
+   - `test_post_search_keyword_contract`: `POST /api/search` with
+     `{"query": "space movie", "mode": "keyword"}` returns sorted `results`
+     (`doc_id`, `score`, `snippet`) and `time_ms`.
+   - `test_websocket_streaming_stages`: connect to `ws://localhost:8080/ws/search`,
+     send `{"query": "space movie"}`, assert exact 3-message sequence:
+     1) `stage == "query_expansion"` with `original` & `expanded_terms`
+     2) `stage == "keyword_search"` with `results` & `time_ms`
+     3) `stage == "done"`
+
+Run `ctest` and `pytest` and confirm all tests FAIL (Red).
+
+[STEP 2 — GREEN PHASE: MINIMAL IMPLEMENTATION]
+1. Implement `Src/Server/OllamaClient.*`:
+   - `IsHealthy()` calling `GET /api/tags`.
+   - `ExpandQuery(query)` guarded by `std::lock_guard<std::mutex> (_ollamaMutex)`,
+     sending prompt to `POST /api/generate` (`model: "llama3.2:1b"`,
+     `stream: false`) and parsing comma-separated terms.
+2. Complete `SearchServer::SetupRoutes()` in `Src/Server/SearchServer.cpp`:
+   - Wire `POST /api/index`, `POST /api/search`, `GET /api/stats`.
+   - Implement `ReadSnippet(filePath, charOffset, radius)` using O(1) `seekg`.
+   - Wire `CROW_WEBSOCKET_ROUTE(_app, "/ws/search")` emitting the 3 JSON stages.
+
+Run `ctest` and `pytest` and confirm all tests PASS (Green).
+
+[STEP 3 — REFACTOR PHASE]
+- Protect active WebSocket connection pointers with a dedicated mutex to
+  prevent use-after-close races when clients disconnect mid-stream.
+- Extract JSON response builders into clean helper methods in `SearchServer`.
+- Commit atomically:
+  `feat(api): implement ollama query expansion, rest endpoints, and ws streaming`
+================================================================================

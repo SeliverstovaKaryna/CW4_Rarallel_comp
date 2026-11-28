@@ -1,0 +1,64 @@
+================================================================================
+TDD ITERATION 1: PROJECT SCAFFOLDING, DOCKER COMPOSE & THREAD POOL
+================================================================================
+
+[ROLE & ENGINEERING PRINCIPLES]
+Act as a Senior C++20 Systems Engineer. Follow strict Test-Driven Development
+(Red -> Green -> Refactor) and Clean Code practices:
+- Never write production code without a failing test first.
+- Use C++20 standard library primitives (std::thread, std::mutex,
+  std::condition_variable, std::packaged_task, std::future, std::atomic).
+- Follow Conventional Commits for every completed TDD cycle.
+
+[CONTEXT]
+We are building a containerized parallel search engine in C++20 with Ollama LLM
+integration. In Iteration 1, we set up the CMake build system with GoogleTest,
+Docker Compose topology (search-server + ollama), and the core ThreadPool class.
+
+[STEP 1 — RED PHASE: WRITE FAILING TESTS FIRST]
+1. Configure CMakeLists.txt (C++20) with FetchContent for:
+   - GoogleTest (v1.14.0+)
+   - Crow (HTTP/WebSocket microframework)
+   - cpp-httplib & nlohmann/json
+   Enable CTest and add a target `unit_tests` compiled with `-fsanitize=thread`
+   (ThreadSanitizer) in Debug mode.
+2. Create `Tests/test_thread_pool.cpp` with failing unit tests covering:
+   - `ExecutesSingleTaskAndReturnsFuture`: submit a lambda returning int, verify
+     `future.get()`.
+   - `ExecutesTasksConcurrentlyAcrossWorkers`: submit 100 tasks recording
+     `std::this_thread::get_id()` into a synchronized set; assert >1 unique
+     worker threads executed tasks.
+   - `PreservesAllResultsUnderHighContention`: submit 10,000 increment tasks
+     returning values and verify exact sum without lost tasks.
+   - `SupportsDynamicRestartWithNewThreadCount`: call `Start(2, 1)`, run tasks,
+     then restart with `Start(8, 1)` and verify `GetThreadCount() == 8`.
+   - `GracefulShutdownCompletesQueuedTasks`: enqueue tasks and call `Shutdown()`,
+     ensuring no deadlocks or dangling threads.
+3. Create `Tests/integration/test_health.py` (pytest) verifying:
+   - `GET http://localhost:8080/api/health` returns HTTP 200 and JSON
+     `{"status": "ok", "ollama": true}`.
+
+Run `ctest --output-on-failure` and confirm all tests FAIL (Red).
+
+[STEP 2 — GREEN PHASE: MINIMAL IMPLEMENTATION]
+1. Implement `Src/Server/ThreadPool.hpp` and `Src/Server/ThreadPool.cpp`:
+   - Worker queue `std::queue<std::function<void()>>` guarded by `std::mutex`
+     and `std::condition_variable`.
+   - Template `Submit(F&& f, Args&&... args) -> std::future<R>` wrapping work
+     in `std::packaged_task`.
+   - `Start(int workersCount, int clientsCount)` and `Shutdown()`.
+2. Implement minimal `SearchServer` in `Src/Server/SearchServer.cpp` exposing
+   `GET /api/health` (checking Ollama `/api/tags` reachability).
+3. Create multi-stage `Dockerfile` and `docker-compose.yml` defining:
+   - `search-server` (port 8080, depends_on `ollama`)
+   - `ollama` (port 11434, persistent volume `ollama_data`, healthcheck)
+
+Run `ctest` and `docker compose up --build -d` + `pytest` to confirm GREEN.
+
+[STEP 3 — REFACTOR PHASE]
+- Eliminate any busy-waiting loops; ensure RAII lock guards (`std::unique_lock`
+  / `std::lock_guard`) everywhere.
+- Verify zero data races under ThreadSanitizer (`-fsanitize=thread`).
+- Commit atomically:
+  `feat(core): implement thread pool and docker compose healthcheck via TDD`
+================================================================================
